@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Live Chat - কাস্টমার সাপোর্ট</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #05070d; font-family: 'Inter', sans-serif; overflow: hidden; }
+        .chat-container { height: calc(100vh - 140px); }
+        .user-msg { background: #FFD700; color: #000; border-radius: 18px 18px 4px 18px; }
+        .agent-msg { background: #1e3a8a; color: #fff; border-radius: 18px 18px 18px 4px; }
+        ::-webkit-scrollbar { width: 3px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,215,0,0.3); }
+    </style>
+</head>
+<body class="text-white">
+
+    <div class="flex flex-col h-screen max-w-md mx-auto border-x border-gray-800 shadow-2xl bg-black">
+        <header class="p-4 bg-gradient-to-r from-black to-slate-900 border-b border-yellow-500/30 flex items-center gap-3">
+            <div class="relative">
+                <img src="https://i.pravatar.cc/100?img=32" class="w-10 h-10 rounded-full border-2 border-yellow-500">
+                <span class="absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-black rounded-full"></span>
+            </div>
+            <div>
+                <h1 class="font-bold text-sm">সাপোর্ট কনসালট্যান্ট</h1>
+                <p class="text-[10px] text-green-400">অনলাইনে আছেন</p>
+            </div>
+        </header>
+
+        <div id="chat-box" class="flex-1 overflow-y-auto p-4 space-y-4 chat-container">
+            <div class="text-center text-gray-500 text-xs my-5">
+                <p>আমাদের সাপোর্ট টিমে আপনাকে স্বাগতম।</p>
+                <p>আপনার সমস্যাটি নিচে লিখুন।</p>
+            </div>
+        </div>
+
+        <div class="p-4 bg-slate-900/50 border-t border-gray-800">
+            <div class="flex gap-2 items-center bg-gray-800/50 rounded-full px-4 py-1 border border-gray-700">
+                <input type="text" id="user-input" 
+                    class="flex-1 bg-transparent border-none py-2 text-sm text-white focus:outline-none" 
+                    placeholder="মেসেজ লিখুন..." autocomplete="off">
+                <button onclick="sendUserMessage()" id="send-btn" class="text-yellow-500 hover:text-yellow-400 transition-all">
+                    <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'https://finance-bd.com/supports/api/live_chat.php';
+        let convId = null;
+        let lastId = 0;
+
+        // ১. কনভারসেশন শুরু বা লোড করা
+        async function initChat() {
+            // লোকাল স্টোরেজ থেকে আইডি খোঁজা
+            convId = localStorage.getItem('my_chat_id');
+            
+            if (!convId) {
+                try {
+                    const res = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ 
+                            action: 'create_conversation',
+                            user_name: 'User_' + Math.floor(Math.random() * 1000),
+                            issue_description: 'নতুন চ্যাট শুরু হয়েছে'
+                        })
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                        convId = data.conversation_id;
+                        localStorage.setItem('my_chat_id', convId);
+                    }
+                } catch (e) { console.error("Error creating chat"); }
+            }
+            loadMessages();
+        }
+
+        // ২. মেসেজ লোড করা
+        async function loadMessages() {
+            if (!convId) return;
+            try {
+                const res = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        action: 'get_messages', 
+                        conversation_id: convId,
+                        last_message_id: lastId 
+                    })
+                });
+                const data = await res.json();
+                if (data.success && data.messages.length > 0) {
+                    const box = document.getElementById('chat-box');
+                    data.messages.forEach(m => {
+                        const isUser = m.sender_type === 'user';
+                        const div = document.createElement('div');
+                        div.className = `flex ${isUser ? 'justify-end' : 'justify-start'}`;
+                        div.innerHTML = `
+                            <div class="max-w-[80%] p-3 text-sm shadow-lg ${isUser ? 'user-msg' : 'agent-msg'}">
+                                ${m.message_text}
+                                <div class="text-[9px] mt-1 opacity-50 text-right">
+                                    ${new Date(m.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                                </div>
+                            </div>
+                        `;
+                        box.appendChild(div);
+                        lastId = m.id;
+                    });
+                    box.scrollTop = box.scrollHeight;
+                }
+            } catch (e) { }
+        }
+
+        // ৩. মেসেজ পাঠানো
+        async function sendUserMessage() {
+            const input = document.getElementById('user-input');
+            const text = input.value.trim();
+            if (!text || !convId) return;
+
+            input.value = '';
+            try {
+                await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'send_message',
+                        conversation_id: convId,
+                        message_text: text,
+                        sender_type: 'user'
+                    })
+                });
+                loadMessages();
+            } catch (e) { alert("মেসেজ পাঠানো সম্ভব হয়নি"); }
+        }
+
+        // এন্টার চাপলে মেসেজ যাবে
+        document.getElementById('user-input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendUserMessage();
+        });
+
+        // অটো রিফ্রেশ (প্রতি ৩ সেকেন্ডে)
+        setInterval(loadMessages, 3000);
+        initChat();
+    </script>
+</body>
+</html>
